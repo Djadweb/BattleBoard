@@ -60,9 +60,14 @@ export default function ProjectCard({ project, onEdit, onDelete, onOpen, draggin
         <div className="card-tags">{project.tags.map((t) => <span className="tag" key={t}>{t}</span>)}</div>
       ) : null}
       {todos.length ? (
-        <div className="card-todo-summary">
-          {todos.filter((todo) => todo.completed).length}/{todos.length} todos done
-        </div>
+        <>
+          <div className="card-todo-summary">
+            {todos.filter((todo) => todo.completed).length}/{todos.length} todos done
+          </div>
+          <div className="card-todo-progress" aria-hidden="true">
+            <i style={{ width: `${Math.round((todos.filter((todo) => todo.completed).length / todos.length) * 100)}%` }} />
+          </div>
+        </>
       ) : null}
       <div className="card-footer">
         <span className="card-date">{new Date(project.date).toLocaleDateString()}</span>

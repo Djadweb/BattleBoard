@@ -1,11 +1,15 @@
 "use client";
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import ThemeToggle from '../ThemeToggle/ThemeToggle';
 import AuthModal from '../Auth/AuthModal';
 import ExportModal from '../Export/ExportModal';
 import supabase from '../../lib/supabaseClient';
 import ProjectCard, { Project, TodoItem } from '../Card/ProjectCard';
 import { getColumnsForType, normalizeStatusForType, type ProjectType } from '../../lib/projectColumns';
+import { usePreferences } from '../Preferences/PreferencesProvider';
+import RoadmapView from './RoadmapView';
+import TableView from './TableView';
 
 const STORAGE_KEY = 'pb_projects';
 const VIEW_STORAGE_KEY = 'pb_view';
@@ -76,6 +80,12 @@ export default function Board() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ colIdx: number; cardIdx: number; position: 'before' | 'after' } | null>(null);
   const [dragOverCol, setDragOverCol] = useState<number | null>(null);
+  const { layout, scopeUser } = usePreferences();
+
+  // Load the signed-in user's saved appearance choices.
+  useEffect(() => {
+    scopeUser(user?.id ?? null);
+  }, [user, scopeUser]);
 
   // Load projects only when user is authenticated
   useEffect(() => {
@@ -599,6 +609,7 @@ export default function Board() {
                 Business
               </button>
             </div>
+            <Link href="/settings" className="icon-btn settings-link" aria-label="Open settings" title="Settings">⚙</Link>
             <ThemeToggle />
             <div className="pill" id="date-pill">{new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</div>
           </div>
@@ -640,27 +651,33 @@ export default function Board() {
         </div>
 
         <div className="board-header">
-          <div className="board-title">{selectedType === 'software' ? 'Software Projects' : 'Business Projects'}</div>
-          <div className="view-toggle" role="group" aria-label="Board view">
-            <button
-              type="button"
-              className={`view-btn ${view === 'kanban' ? 'active' : ''}`}
-              title="Kanban"
-              aria-label="Kanban view"
-              aria-pressed={view === 'kanban'}
-              onClick={() => setView('kanban')}
-            >⊞</button>
-            <button
-              type="button"
-              className={`view-btn ${view === 'list' ? 'active' : ''}`}
-              title="List"
-              aria-label="List view"
-              aria-pressed={view === 'list'}
-              onClick={() => setView('list')}
-            >☰</button>
+          <div className="board-title">
+            {selectedType === 'software' ? 'Software Projects' : 'Business Projects'}
+            <span className="board-title-count">{total} active</span>
           </div>
+          {layout === 'kanban' ? (
+            <div className="view-toggle" role="group" aria-label="Board view">
+              <button
+                type="button"
+                className={`view-btn ${view === 'kanban' ? 'active' : ''}`}
+                title="Kanban"
+                aria-label="Kanban view"
+                aria-pressed={view === 'kanban'}
+                onClick={() => setView('kanban')}
+              >⊞</button>
+              <button
+                type="button"
+                className={`view-btn ${view === 'list' ? 'active' : ''}`}
+                title="List"
+                aria-label="List view"
+                aria-pressed={view === 'list'}
+                onClick={() => setView('list')}
+              >☰</button>
+            </div>
+          ) : null}
         </div>
 
+        {layout === 'kanban' ? (
         <div className={`board${draggingId ? ' is-dragging' : ''}`} id="board" style={{ '--board-cols': activeColumns.length } as React.CSSProperties}>
           {activeColumns.map((col, idx) => {
             const cards = filteredProjects
@@ -706,6 +723,21 @@ export default function Board() {
             );
           })}
         </div>
+        ) : layout === 'roadmap' ? (
+          <RoadmapView
+            columns={activeColumns}
+            projects={filteredProjects}
+            title={selectedType === 'software' ? 'Software Projects' : 'Business Projects'}
+          />
+        ) : (
+          <TableView
+            columns={activeColumns}
+            projects={filteredProjects}
+            onOpen={openDetailsModal}
+            onEdit={editProject}
+            onDelete={deleteProject}
+          />
+        )}
       </main>
 
       <nav className="mobile-app-bar" aria-label="Mobile navigation">
@@ -774,6 +806,9 @@ export default function Board() {
               </div>
               <ThemeToggle />
             </div>
+            <Link href="/settings" className="btn-secondary mobile-menu-action" onClick={closeMobileMenu}>
+              Appearance &amp; settings
+            </Link>
             <button
               type="button"
               className="btn-secondary mobile-menu-action"

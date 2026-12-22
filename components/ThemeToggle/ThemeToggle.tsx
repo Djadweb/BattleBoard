@@ -1,35 +1,25 @@
 "use client";
-import { useEffect, useState } from 'react';
-
-const STORAGE_KEY = 'pb_theme';
+import { usePreferences } from '../Preferences/PreferencesProvider';
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const { theme, mode, setMode } = usePreferences();
 
-  useEffect(() => {
-    // initialize theme from localStorage or prefers-color-scheme
-    const saved = localStorage.getItem(STORAGE_KEY) as 'dark' | 'light' | null;
-    if (saved) {
-      setTheme(saved);
-      document.documentElement.setAttribute('data-theme', saved);
-    } else {
-      const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-      const initial = prefersLight ? 'light' : 'dark';
-      setTheme(initial);
-      document.documentElement.setAttribute('data-theme', initial);
-    }
-  }, []);
+  // Classic keeps today's dark/light toggle. The other themes are complete
+  // designs of their own, so the toggle is only meaningful there.
+  if (theme !== 'classic') return null;
 
-  function toggle() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem(STORAGE_KEY, next);
-  }
+  const next = mode === 'dark' ? 'light' : 'dark';
 
   return (
-    <button aria-label="Toggle theme" title="Toggle theme" onClick={toggle} className="btn-icon" style={{padding:6}}>
-      {theme === 'dark' ? '🌞' : '🌙'}
+    <button
+      type="button"
+      aria-label={`Switch to ${next} mode`}
+      title={`Switch to ${next} mode`}
+      onClick={() => setMode(next)}
+      className="btn-icon"
+      style={{ padding: 6 }}
+    >
+      {mode === 'dark' ? '🌞' : '🌙'}
     </button>
   );
 }

@@ -23,12 +23,14 @@ export default function SettingsPage() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(PROJECTS_KEY);
+      // The board caches projects per account; never read another user's cache.
+      const key = user ? `${PROJECTS_KEY}:${user.id}` : PROJECTS_KEY;
+      const raw = localStorage.getItem(key);
       setProjects(raw ? JSON.parse(raw) : []);
     } catch {
       setProjects([]);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     let mounted = true;
@@ -59,7 +61,12 @@ export default function SettingsPage() {
   }, [user, scopeUser]);
 
   async function signOut() {
-    await supabase.auth.signOut();
+    if (user) {
+      try { localStorage.removeItem(`${PROJECTS_KEY}:${user.id}`); } catch {}
+    }
+    try { localStorage.removeItem('pb_verified_user'); } catch {}
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_CACHES' }); } catch {}
+    try { await supabase.auth.signOut(); } catch {}
     setUser(null);
     router.push('/');
   }

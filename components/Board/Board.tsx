@@ -13,6 +13,7 @@ import TableView from './TableView';
 
 const STORAGE_KEY = 'pb_projects';
 const VIEW_STORAGE_KEY = 'pb_view';
+const VERIFIED_USER_KEY = 'pb_verified_user';
 
 type BoardView = 'kanban' | 'list';
 
@@ -81,6 +82,10 @@ export default function Board() {
   const [dropTarget, setDropTarget] = useState<{ colIdx: number; cardIdx: number; position: 'before' | 'after' } | null>(null);
   const [dragOverCol, setDragOverCol] = useState<number | null>(null);
   const { layout, scopeUser } = usePreferences();
+  // Project cache is namespaced per account so one user's data never leaks
+  // into another user's session on a shared device.
+  const projectStorageKey = user ? `${STORAGE_KEY}:${user.id}` : STORAGE_KEY;
+  const projectsOwnerRef = useRef<string | null>(null);
 
   // Load the signed-in user's saved appearance choices.
   useEffect(() => {
@@ -93,23 +98,28 @@ export default function Board() {
     let mounted = true;
 
     async function load() {
+      // Never show or persist another account's cached projects while loading.
+      projectsOwnerRef.current = null;
+      setProjects([]);
       try {
         const { data, error } = await supabase.from('projects').select('*').eq('user_id', user.id).order('status', { ascending: true }).order('sort_order', { ascending: true });
         if (error) {
           console.warn('Supabase read error, falling back to localStorage:', error.message || error.code || error);
-          const raw = localStorage.getItem(STORAGE_KEY);
+          const raw = localStorage.getItem(projectStorageKey);
           if (raw && mounted) {
             setProjects(normalizeLocalProjects(raw));
+            projectsOwnerRef.current = user.id;
             return;
           }
         } else if (data) {
           if (!mounted) return;
-          const raw = localStorage.getItem(STORAGE_KEY);
+          const raw = localStorage.getItem(projectStorageKey);
           const localProjects = raw ? normalizeLocalProjects(raw) : [];
           const localProjectsById = new Map(localProjects.map((project) => [project.id, project]));
           const mapped: Project[] = data.map((row) => mapProject(row, localProjectsById.get(row.id)));
           setProjects(mapped);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+          projectsOwnerRef.current = user.id;
+          localStorage.setItem(projectStorageKey, JSON.stringify(mapped));
           return;
         }
 
@@ -126,22 +136,29 @@ export default function Board() {
         ];
         if (!mounted) return;
         setProjects(seed);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+        projectsOwnerRef.current = user.id;
+        localStorage.setItem(projectStorageKey, JSON.stringify(seed));
       } catch (err) {
         console.error('Unexpected error loading projects:', err);
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw && mounted) setProjects(normalizeLocalProjects(raw));
+        const raw = localStorage.getItem(projectStorageKey);
+        if (raw && mounted) {
+          setProjects(normalizeLocalProjects(raw));
+          projectsOwnerRef.current = user.id;
+        }
       }
     }
 
     load();
 
     return () => { mounted = false; };
-  }, [user]);
+  }, [user, projectStorageKey]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-  }, [projects]);
+    if (!user) return;
+    // Skip while projects still belong to the previous account.
+    if (projectsOwnerRef.current !== user.id) return;
+    try { localStorage.setItem(projectStorageKey, JSON.stringify(projects)); } catch {}
+  }, [projects, user, projectStorageKey]);
 
   // Restore the preferred view (after mount, so SSR output stays stable)
   useEffect(() => {
@@ -184,15 +201,44 @@ export default function Board() {
     let mounted = true;
     const sessionTimeout = window.setTimeout(() => {
       if (mounted) setSessionLoading(false);
-    }, 1200);
+    }, 4000);
 
     (async () => {
       try {
         const { data } = await supabase.auth.getSession();
+        const session = data.session;
         if (!mounted) return;
-        setUser(data.session?.user ?? null);
+        if (!session) {
+          setUser(null);
+          return;
+        }
+
+        // getSession() only reads localStorage. Verify the token with the auth
+        // server before granting access, so a forged local session can't sign in.
+        const { data: verified, error } = await supabase.auth.getUser();
+        if (!mounted) return;
+
+        if (verified.user) {
+          try { localStorage.setItem(VERIFIED_USER_KEY, verified.user.id); } catch {}
+          setUser(verified.user);
+        } else if (error && (error.status === 401 || error.status === 403)) {
+          try { localStorage.removeItem(VERIFIED_USER_KEY); } catch {}
+          await supabase.auth.signOut();
+          if (mounted) setUser(null);
+        } else {
+          // Offline or transient network failure: allow only an account that
+          // was verified before, so the cached board still works offline.
+          let trusted = false;
+          try { trusted = Boolean(session.user) && localStorage.getItem(VERIFIED_USER_KEY) === session.user.id; } catch {}
+          if (trusted) {
+            setUser(session.user);
+          } else {
+            await supabase.auth.signOut();
+            if (mounted) setUser(null);
+          }
+        }
       } catch (err) {
-        // ignore
+        if (mounted) setUser(null);
       } finally {
         if (mounted) {
           setSessionLoading(false);
@@ -202,8 +248,19 @@ export default function Board() {
     })();
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null);
-      setSessionLoading(false);
+      // INITIAL_SESSION merely replays what is in localStorage; the check above
+      // validates it against the server instead.
+      if (event === 'INITIAL_SESSION') return;
+      if (event === 'SIGNED_OUT') {
+        try { localStorage.removeItem(VERIFIED_USER_KEY); } catch {}
+        setUser(null);
+        return;
+      }
+      if (session?.user) {
+        try { localStorage.setItem(VERIFIED_USER_KEY, session.user.id); } catch {}
+        setUser(session.user);
+        setSessionLoading(false);
+      }
     });
 
     return () => {
@@ -250,6 +307,24 @@ export default function Board() {
     setMobileMenuOpen(false);
   }
 
+  async function signOut() {
+    // Drop this account's cached projects and cached shell before ending the session.
+    try { localStorage.removeItem(projectStorageKey); } catch {}
+    try { localStorage.removeItem(VERIFIED_USER_KEY); } catch {}
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_CACHES' }); } catch {}
+    projectsOwnerRef.current = null;
+    setProjects([]);
+    setDetailsId(null);
+    setDetailsEditing(false);
+    setModalOpen(false);
+    setEditId(null);
+    setExportOpen(false);
+    setMobileMenuOpen(false);
+    setAuthOpen(false);
+    try { await supabase.auth.signOut(); } catch {}
+    setUser(null);
+  }
+
   async function updateProjectTodos(projectId: string, todos: TodoItem[]) {
     const nextTodos = normalizeTodos(todos);
     setProjects((currentProjects) => currentProjects.map((project) => (
@@ -287,7 +362,7 @@ export default function Board() {
       // fallback to local remove
       console.warn('Supabase delete failed, falling back to local remove:', err);
       setProjects((p) => p.filter(x => x.id !== id));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(projects.filter(x => x.id !== id)));
+      localStorage.setItem(projectStorageKey, JSON.stringify(projects.filter(x => x.id !== id)));
     }
   }
 
@@ -341,7 +416,7 @@ export default function Board() {
       } else {
         setProjects((p) => [...p, { id: uid(), date: new Date().toISOString().slice(0,10), sortOrder: payload.sortOrder ?? 0, ...payload }]);
       }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+      localStorage.setItem(projectStorageKey, JSON.stringify(projects));
     }
   }
 
@@ -498,7 +573,7 @@ export default function Board() {
     }
 
     setProjects(reordered);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(reordered)); } catch (e) {}
+    try { localStorage.setItem(projectStorageKey, JSON.stringify(reordered)); } catch (e) {}
 
     // persist to Supabase (best-effort): update every card in the affected columns
     (async () => {
@@ -622,7 +697,7 @@ export default function Board() {
               <button className="btn-secondary" onClick={() => { setMobileMenuOpen(false); setExportOpen(true); }} title="Export all projects">
                 <span className="btn-icon">↓</span> Export
               </button>
-              <button className="btn-secondary" onClick={async () => { await supabase.auth.signOut(); setUser(null); }}>Sign out</button>
+              <button className="btn-secondary" onClick={signOut}>Sign out</button>
             </div>
           ) : (
             <div className="session-controls">
@@ -819,11 +894,7 @@ export default function Board() {
             <button
               type="button"
               className="btn-secondary mobile-menu-action"
-              onClick={async () => {
-                closeMobileMenu();
-                await supabase.auth.signOut();
-                setUser(null);
-              }}
+              onClick={signOut}
             >
               Sign out
             </button>

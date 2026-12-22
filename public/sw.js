@@ -1,4 +1,4 @@
-const CACHE_NAME = 'project-board-v1';
+const CACHE_NAME = 'project-board-v2';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -29,6 +29,14 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// The app asks for this on sign-out so no cached shell survives the session.
+self.addEventListener('message', (event) => {
+  if (!event.data || event.data.type !== 'CLEAR_CACHES') return;
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
@@ -41,8 +49,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const responseClone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', responseClone));
+          if (response.ok) {
+            const responseClone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', responseClone));
+          }
           return response;
         })
         .catch(async () => {
@@ -60,8 +70,10 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
           .then((response) => {
-            const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+            if (response.ok) {
+              const responseClone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+            }
             return response;
           })
           .catch(() => cached);

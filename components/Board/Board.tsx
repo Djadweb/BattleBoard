@@ -85,16 +85,20 @@ export default function Board() {
   // Project cache is namespaced per account so one user's data never leaks
   // into another user's session on a shared device.
   const projectStorageKey = user ? `${STORAGE_KEY}:${user.id}` : STORAGE_KEY;
+  // Key effects on the user id, not the user object: Supabase emits a fresh
+  // user object on token refresh (e.g. when returning to a background tab),
+  // and depending on the object would reload/clear projects under an open popup.
+  const userId: string | null = user?.id ?? null;
   const projectsOwnerRef = useRef<string | null>(null);
 
   // Load the signed-in user's saved appearance choices.
   useEffect(() => {
-    scopeUser(user?.id ?? null);
-  }, [user, scopeUser]);
+    scopeUser(userId);
+  }, [userId, scopeUser]);
 
   // Load projects only when user is authenticated
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let mounted = true;
 
     async function load() {
@@ -102,13 +106,13 @@ export default function Board() {
       projectsOwnerRef.current = null;
       setProjects([]);
       try {
-        const { data, error } = await supabase.from('projects').select('*').eq('user_id', user.id).order('status', { ascending: true }).order('sort_order', { ascending: true });
+        const { data, error } = await supabase.from('projects').select('*').eq('user_id', userId).order('status', { ascending: true }).order('sort_order', { ascending: true });
         if (error) {
           console.warn('Supabase read error, falling back to localStorage:', error.message || error.code || error);
           const raw = localStorage.getItem(projectStorageKey);
           if (raw && mounted) {
             setProjects(normalizeLocalProjects(raw));
-            projectsOwnerRef.current = user.id;
+            projectsOwnerRef.current = userId;
             return;
           }
         } else if (data) {
@@ -118,7 +122,7 @@ export default function Board() {
           const localProjectsById = new Map(localProjects.map((project) => [project.id, project]));
           const mapped: Project[] = data.map((row) => mapProject(row, localProjectsById.get(row.id)));
           setProjects(mapped);
-          projectsOwnerRef.current = user.id;
+          projectsOwnerRef.current = userId;
           localStorage.setItem(projectStorageKey, JSON.stringify(mapped));
           return;
         }
@@ -136,14 +140,14 @@ export default function Board() {
         ];
         if (!mounted) return;
         setProjects(seed);
-        projectsOwnerRef.current = user.id;
+        projectsOwnerRef.current = userId;
         localStorage.setItem(projectStorageKey, JSON.stringify(seed));
       } catch (err) {
         console.error('Unexpected error loading projects:', err);
         const raw = localStorage.getItem(projectStorageKey);
         if (raw && mounted) {
           setProjects(normalizeLocalProjects(raw));
-          projectsOwnerRef.current = user.id;
+          projectsOwnerRef.current = userId;
         }
       }
     }
@@ -151,14 +155,14 @@ export default function Board() {
     load();
 
     return () => { mounted = false; };
-  }, [user, projectStorageKey]);
+  }, [userId, projectStorageKey]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     // Skip while projects still belong to the previous account.
-    if (projectsOwnerRef.current !== user.id) return;
+    if (projectsOwnerRef.current !== userId) return;
     try { localStorage.setItem(projectStorageKey, JSON.stringify(projects)); } catch {}
-  }, [projects, user, projectStorageKey]);
+  }, [projects, userId, projectStorageKey]);
 
   // Restore the preferred view (after mount, so SSR output stays stable)
   useEffect(() => {
@@ -174,9 +178,9 @@ export default function Board() {
 
   // Realtime subscription to projects table (only when signed in)
   useEffect(() => {
-    if (!user) return;
-    const channel = supabase.channel(`public:projects:user:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'projects', filter: `user_id=eq.${user.id}` }, (payload: any) => {
+    if (!userId) return;
+    const channel = supabase.channel(`public:projects:user:${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'projects', filter: `user_id=eq.${userId}` }, (payload: any) => {
         const ev = payload.eventType;
         const row: any = payload.new || payload.old;
         if (!row) return;
@@ -194,7 +198,7 @@ export default function Board() {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [user]);
+  }, [userId]);
 
   // auth session handling
   useEffect(() => {
@@ -258,7 +262,11 @@ export default function Board() {
       }
       if (session?.user) {
         try { localStorage.setItem(VERIFIED_USER_KEY, session.user.id); } catch {}
-        setUser(session.user);
+        // Token refreshes (incl. returning to a background tab or a storage
+        // event from another tab) hand us a new user object for the same
+        // account. Keep the existing object so nothing downstream reloads
+        // and wipes state belonging to an open popup.
+        setUser((prev: any) => (prev?.id === session.user.id ? prev : session.user));
         setSessionLoading(false);
       }
     });
@@ -925,6 +933,7 @@ export default function Board() {
               </div>
               {detailsEditing ? (
                 <ProjectForm
+                  key={detailsProject.id}
                   projects={projects}
                   editId={detailsProject.id}
                   selectedType={detailsProject.projectType}
@@ -1049,8 +1058,15 @@ function ProjectForm({ projects, editId, selectedType, onCancel, onSave, cancelL
   const currentIsFun = editing?.isFun ?? false;
   const currentIsImportant = editing?.isImportant ?? false;
   const currentStatus = editing?.status ?? 0;
-  const isDirty = name.trim() !== currentName || desc.trim() !== currentDesc || tagsRaw !== currentTags || projectType !== currentProjectType || isFun !== currentIsFun || isImportant !== currentIsImportant || status !== currentStatus;
+  // Compare todos by content (not object identity) so task-only edits count as
+  // dirty and Save becomes available; normalizing here matches save behaviour.
+  const todoKey = (list: TodoItem[]) => JSON.stringify(normalizeTodos(list).map((t) => [t.text, t.completed]));
+  const isDirty = name.trim() !== currentName || desc.trim() !== currentDesc || tagsRaw !== currentTags || projectType !== currentProjectType || isFun !== currentIsFun || isImportant !== currentIsImportant || status !== currentStatus || todoKey(todos) !== todoKey(editing?.todos ?? []);
 
+  // (Re)initialize only when the project being edited changes. Depending on
+  // the `editing` object itself made any background projects refresh
+  // (token refresh, realtime echo, reload) reset whatever the user had
+  // typed into description/tasks while a popup was open.
   useEffect(() => {
     const nextProjectType = editing?.projectType ?? selectedType;
     setName(editing?.name || '');
@@ -1062,7 +1078,8 @@ function ProjectForm({ projects, editId, selectedType, onCancel, onSave, cancelL
     setIsFun(editing?.isFun ?? false);
     setIsImportant(editing?.isImportant ?? false);
     setActiveTab('details');
-  }, [editId, editing, selectedType]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId]);
 
   useEffect(() => {
     setStatus((currentStatus) => normalizeStatusForType(currentStatus, projectType));
@@ -1072,7 +1089,7 @@ function ProjectForm({ projects, editId, selectedType, onCancel, onSave, cancelL
     e?.preventDefault();
     if (!name.trim()) return;
     const tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
-    await onSave({ name: name.trim(), desc: desc.trim(), tags, todos, status, projectType, isFun, isImportant });
+    await onSave({ name: name.trim(), desc: desc.trim(), tags, todos: normalizeTodos(todos), status, projectType, isFun, isImportant });
   }
 
   const todoStats = {
@@ -1358,27 +1375,30 @@ function TodoListEditor({
   addLabel: string;
 }) {
   const [draft, setDraft] = useState('');
-  const normalizedTodos = normalizeTodos(todos);
-  const completedCount = normalizedTodos.filter((todo) => todo.completed).length;
-  const completionPct = normalizedTodos.length ? Math.round((completedCount / normalizedTodos.length) * 100) : 0;
+  // Edit the raw list as-is: normalizing on every keystroke would trim text
+  // mid-typing and delete a row as soon as its field is cleared to rewrite
+  // it. Trimming/empty-filtering happens on save instead.
+  const items = todos;
+  const completedCount = items.filter((todo) => todo.completed).length;
+  const completionPct = items.length ? Math.round((completedCount / items.length) * 100) : 0;
 
   function addTodo() {
     const text = draft.trim();
     if (!text) return;
-    onChange([...normalizedTodos, { id: uid(), text, completed: false }]);
+    onChange([...items, { id: uid(), text, completed: false }]);
     setDraft('');
   }
 
   function updateTodo(todoId: string, text: string) {
-    onChange(normalizedTodos.map((todo) => todo.id === todoId ? { ...todo, text } : todo));
+    onChange(items.map((todo) => todo.id === todoId ? { ...todo, text } : todo));
   }
 
   function toggleTodo(todoId: string) {
-    onChange(normalizedTodos.map((todo) => todo.id === todoId ? { ...todo, completed: !todo.completed } : todo));
+    onChange(items.map((todo) => todo.id === todoId ? { ...todo, completed: !todo.completed } : todo));
   }
 
   function deleteTodo(todoId: string) {
-    onChange(normalizedTodos.filter((todo) => todo.id !== todoId));
+    onChange(items.filter((todo) => todo.id !== todoId));
   }
 
   return (
@@ -1391,7 +1411,7 @@ function TodoListEditor({
         <div className="todo-summary">
           <span className="todo-summary-count">{completedCount}</span>
           <span className="todo-summary-sep">/</span>
-          <span>{normalizedTodos.length}</span>
+          <span>{items.length}</span>
           <span className="todo-summary-label">done</span>
         </div>
       </div>
@@ -1413,9 +1433,9 @@ function TodoListEditor({
         />
         <button type="button" className="btn-secondary todo-add-btn" onClick={addTodo}>{addLabel}</button>
       </div>
-      {normalizedTodos.length ? (
+      {items.length ? (
         <div className="todo-list" role="list">
-          {normalizedTodos.map((todo) => (
+          {items.map((todo) => (
             <div className="todo-item" key={todo.id} role="listitem">
               <button
                 type="button"

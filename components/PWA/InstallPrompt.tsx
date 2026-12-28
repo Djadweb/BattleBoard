@@ -47,8 +47,10 @@ export default function InstallPrompt() {
 
     const onBeforeInstallPrompt = (event: Event) => {
       const promptEvent = event as BeforeInstallPromptEvent;
-      event.preventDefault();
+      // Only take over the browser's install prompt on phone-sized touch
+      // devices; desktop keeps its native install affordance untouched.
       if (isStandalone() || !isPhone()) return;
+      event.preventDefault();
       deferredPromptRef.current = promptEvent;
       setPromptMode('android');
     };

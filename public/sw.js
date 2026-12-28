@@ -1,12 +1,27 @@
-const CACHE_NAME = 'project-board-v2';
+const CACHE_NAME = 'project-board-v3';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/icons/icon-192.png',
+  '/icons/icon-192-maskable.png',
   '/icons/icon-512.png',
   '/icons/icon-512-maskable.png',
-  '/icons/apple-touch-icon.png'
+  '/icons/apple-touch-icon.png',
+  '/splash/apple-splash-750x1334.png',
+  '/splash/apple-splash-1242x2208.png',
+  '/splash/apple-splash-1125x2436.png',
+  '/splash/apple-splash-828x1792.png',
+  '/splash/apple-splash-1170x2532.png',
+  '/splash/apple-splash-1284x2778.png',
+  '/splash/apple-splash-1179x2556.png',
+  '/splash/apple-splash-1206x2622.png',
+  '/splash/apple-splash-1290x2796.png',
+  '/splash/apple-splash-1320x2868.png',
+  '/splash/apple-splash-1620x2160.png',
+  '/splash/apple-splash-1640x2360.png',
+  '/splash/apple-splash-1668x2388.png',
+  '/splash/apple-splash-2048x2732.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -65,7 +80,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.startsWith('/_next/')) return;
 
-  if (url.pathname.startsWith('/icons/') || APP_SHELL.includes(url.pathname)) {
+  if (url.pathname.startsWith('/icons/') || url.pathname.startsWith('/splash/') || APP_SHELL.includes(url.pathname)) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)

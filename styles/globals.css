@@ -1992,3 +1992,248 @@ html:not([data-theme="classic"]) .card-todo-progress i {
     scroll-behavior: auto !important;
   }
 }
+
+/* =========================================================================
+   Mobile app experience (phones / touch devices only)
+   Every rule below is media-query scoped so the desktop layout at
+   1440x900 (and every wide screen) is unchanged.
+   ========================================================================= */
+
+@media (max-width: 900px) {
+  html {
+    background-color: #0b0c0e;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  body {
+    min-height: 100dvh;
+    background-color: var(--bg);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  .app,
+  .settings-page,
+  .app-loading {
+    min-height: 100dvh;
+  }
+
+  /* Transparent tap flash + no double-tap zoom on controls, never on text. */
+  button,
+  a,
+  .btn-primary,
+  .btn-secondary,
+  .btn-icon,
+  .icon-btn,
+  .view-link,
+  .view-btn,
+  .card-menu-btn,
+  .action-btn,
+  .modal-close,
+  .project-type-toggle-btn,
+  .form-tab,
+  .todo-toggle,
+  .todo-delete,
+  .pt-dots,
+  .pt-drawer-close,
+  .tag-remove,
+  .export-option,
+  .mobile-app-bar-btn,
+  .settings-toggle,
+  .type-option,
+  .theme-card,
+  .layout-card {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  .form-input,
+  .form-textarea,
+  .form-select,
+  .todo-input,
+  .tags-input-field {
+    -webkit-user-select: text;
+    user-select: text;
+    touch-action: manipulation;
+  }
+  /* Keep project card text selectable; only its action buttons are controls. */
+  .card,
+  .card *,
+  .compact-row,
+  .compact-row * {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .card button,
+  .card .card-menu-btn,
+  .card .action-btn,
+  .compact-row button,
+  .compact-row .action-btn {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* 44px minimum touch targets. */
+  .card-menu-btn,
+  .action-btn,
+  .compact-actions .action-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .icon-btn,
+  button.btn-icon,
+  .view-btn,
+  .modal-close,
+  .todo-toggle,
+  .pt-drawer-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .icon-btn,
+  .view-btn,
+  .modal-close,
+  .todo-toggle,
+  .pt-drawer-close {
+    width: 44px;
+    height: 44px;
+  }
+  .project-type-toggle-btn,
+  .form-tab,
+  .todo-delete,
+  .pt-dots,
+  .btn-primary,
+  .btn-secondary {
+    min-height: 44px;
+  }
+  .view-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .pt-dots {
+    min-width: 44px;
+  }
+  .tag-remove {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -12px -8px;
+    background: transparent;
+  }
+  .tag-remove::before {
+    content: '';
+    position: absolute;
+    inset: 12px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.15);
+  }
+  .tag-remove:hover {
+    background: transparent;
+  }
+  .tag-remove:hover::before {
+    background: rgba(0,0,0,0.3);
+  }
+
+  /* 16px inputs stop iOS Safari from zooming when a field is focused. */
+  input,
+  select,
+  textarea,
+  .form-input,
+  .form-textarea,
+  .form-select,
+  .todo-input,
+  .tags-input-field {
+    font-size: 16px;
+  }
+
+  /* Install banner respects the notch/status bar and uses 44px actions. */
+  .install-banner {
+    padding: calc(0.85rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) 0.85rem calc(1rem + env(safe-area-inset-left));
+    -webkit-tap-highlight-color: transparent;
+  }
+  .install-banner .btn-primary,
+  .install-banner .btn-secondary {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Safe-area aware full-screen header (also beats [data-theme] header rules). */
+  html[data-theme] header,
+  header {
+    padding: calc(0.75rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) 0.8rem calc(1rem + env(safe-area-inset-left));
+  }
+
+  /* Main content leaves room for the fixed bottom bar and side insets. */
+  html[data-theme] main,
+  main {
+    padding: 0.85rem env(safe-area-inset-right) calc(6.25rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  }
+
+  /* Keep horizontally scrolling strips from widening the page. */
+  html[data-theme] .stats-bar,
+  .stats-bar {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .board {
+    max-width: 100%;
+  }
+  .column {
+    flex: 0 0 calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+
+  /* Bottom app bar: full-width, respects bottom/left/right safe areas. */
+  .mobile-app-bar {
+    padding-top: 0.65rem;
+    padding-right: calc(1rem + env(safe-area-inset-right));
+    padding-bottom: calc(0.65rem + env(safe-area-inset-bottom));
+    padding-left: calc(1rem + env(safe-area-inset-left));
+  }
+
+  /* Bottom-sheet modals respect horizontal and bottom insets. */
+  .modal {
+    padding-left: calc(1.25rem + env(safe-area-inset-left));
+    padding-right: calc(1.25rem + env(safe-area-inset-right));
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+  .modal-header {
+    margin-left: calc(-1.25rem - env(safe-area-inset-left));
+    margin-right: calc(-1.25rem - env(safe-area-inset-right));
+  }
+
+  /* Settings page full-screen safe areas. */
+  .settings-header {
+    padding: calc(0.75rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) 0.75rem calc(1rem + env(safe-area-inset-left));
+  }
+  .settings-main {
+    padding-left: calc(1rem + env(safe-area-inset-left));
+    padding-right: calc(1rem + env(safe-area-inset-right));
+    padding-bottom: calc(3rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Installed/standalone mode: edge-to-edge dark shell with no white bars. */
+@media (display-mode: standalone) {
+  html {
+    background-color: #0b0c0e;
+  }
+  body {
+    min-height: 100dvh;
+    overscroll-behavior: none;
+  }
+}

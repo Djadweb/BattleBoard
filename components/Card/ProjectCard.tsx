@@ -1,4 +1,5 @@
 import React from 'react';
+import LinkifiedText from './LinkifiedText';
 
 export type TodoItem = {
   id: string;
@@ -28,6 +29,7 @@ export default function ProjectCard({ project, onEdit, onDelete, onOpen, draggin
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       handleOpen();
@@ -55,7 +57,7 @@ export default function ProjectCard({ project, onEdit, onDelete, onOpen, draggin
         </div>
         <button className="card-menu-btn" onClick={(event) => { event.stopPropagation(); onEdit(project.id); }} title="Edit">✎</button>
       </div>
-      {project.desc ? <div className="card-desc">{project.desc}</div> : null}
+      {project.desc ? <div className="card-desc"><LinkifiedText text={project.desc} /></div> : null}
       {project.tags && project.tags.length ? (
         <div className="card-tags">{project.tags.map((t) => <span className="tag" key={t}>{t}</span>)}</div>
       ) : null}

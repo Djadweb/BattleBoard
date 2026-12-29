@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import type { Project } from '../Card/ProjectCard';
+import LinkifiedText from '../Card/LinkifiedText';
 import type { BoardColumn } from '../../lib/projectColumns';
 
 type Props = {
@@ -103,7 +104,7 @@ export default function TableView({ columns, projects, onOpen, onEdit, onDelete 
                             {project.isImportant ? <span className="pt-badge important">Important</span> : null}
                             {project.isFun ? <span className="pt-badge fun">Fun</span> : null}
                           </span>
-                          <span className="pt-desc">{project.desc || 'No description yet'}</span>
+                          <span className="pt-desc">{project.desc ? <LinkifiedText text={project.desc} /> : 'No description yet'}</span>
                         </span>
                       </div>
                     </td>
@@ -176,7 +177,7 @@ export default function TableView({ columns, projects, onOpen, onEdit, onDelete 
 
               <div className="pt-drawer-section">
                 <div className="pt-drawer-section-label">Description</div>
-                <div className="pt-drawer-desc">{selected.desc || 'No description added yet.'}</div>
+                <div className="pt-drawer-desc">{selected.desc ? <LinkifiedText text={selected.desc} /> : 'No description added yet.'}</div>
               </div>
 
               <div className="pt-drawer-section">

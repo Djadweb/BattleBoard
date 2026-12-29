@@ -6,6 +6,7 @@ import AuthModal from '../Auth/AuthModal';
 import ExportModal from '../Export/ExportModal';
 import supabase from '../../lib/supabaseClient';
 import ProjectCard, { Project, TodoItem } from '../Card/ProjectCard';
+import LinkifiedText from '../Card/LinkifiedText';
 import { getColumnsForType, normalizeStatusForType, type ProjectType } from '../../lib/projectColumns';
 import { usePreferences } from '../Preferences/PreferencesProvider';
 import RoadmapView from './RoadmapView';
@@ -956,7 +957,7 @@ export default function Board() {
                   </div>
                   <div className="details-section">
                     <div className="details-label">Description</div>
-                    <div className="details-body">{detailsProject.desc || 'No description added yet.'}</div>
+                    <div className="details-body">{detailsProject.desc ? <LinkifiedText text={detailsProject.desc} /> : 'No description added yet.'}</div>
                   </div>
                   <div className="details-section">
                     <div className="details-label">Tags</div>

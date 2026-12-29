@@ -275,6 +275,8 @@ main { padding: 2rem 2.4rem 4rem; }
 .card:hover .card-menu-btn{ opacity:1 }
 .card-menu-btn:hover{ color:var(--text); background:var(--border) }
 .card-desc { font-family:'JetBrains Mono', monospace; font-size:0.68rem; color:var(--muted); margin-bottom:0.75rem; overflow-wrap:anywhere; word-break:break-word }
+.inline-link, .card-desc a, .details-body a, .pt-desc a, .pt-drawer-desc a { color:var(--amber); text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+.inline-link:hover, .card-desc a:hover, .details-body a:hover, .pt-desc a:hover, .pt-drawer-desc a:hover { color:#ffd28a; }
 .card-tags { display:flex; flex-wrap:wrap; gap:0.3rem; margin-bottom:0.85rem }
 .tag { font-family:'JetBrains Mono', monospace; font-size:0.6rem; color:var(--muted); background:var(--bg); border:1px solid var(--border); padding:0.18rem 0.5rem; border-radius:4px }
 .card-todo-summary { margin-bottom:0.85rem; color:var(--muted); font-family:'JetBrains Mono', monospace; font-size:0.62rem; text-transform:uppercase; letter-spacing:0.08em }
